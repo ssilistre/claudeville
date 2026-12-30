@@ -1,383 +1,174 @@
 # Claudeville
 
-Claudeville simulates a small town whose residents live on Claude. It is a fork of
-[AlexHarn/claudeville](https://github.com/AlexHarn/claudeville), which is itself a fork of
-Stanford's [Generative Agents](https://github.com/joonspk-research/generative_agents)
-(`joonspk-research/generative_agents`). The residents think and act through the
-Claude Agent SDK (`claude-agent-sdk`) and speak Turkish.
+Watch a Turkish-speaking town go about its day. Walk into Çınarlı, tell one resident a piece of news, then follow the conversations and diaries to see who heard it and who believed it.
 
-What this fork adds:
+[Try the scripted town](#try-the-scripted-town) · [Run with a model](#run-with-a-model) · [Türkçe](#türkçe)
 
-- **Emotions and relationships** via [limbic](https://github.com/fistu4088/limbic): fading emotions,
-  a drifting mood, loneliness/boredom, and per-person affection, trust and resentment. In Çınarlı the
-  day itself moves feelings (being late for a shift, rain outdoors, a broken promise, a gift) and a grudge
-  keeps a resident from walking up to someone for a while; it fades with time and kind contact. The diary
-  can hand a feeling on to the next morning.
-- **Bodily needs**: hunger, fatigue and bladder that rise with simulated time and can interrupt what a resident is doing.
-- **Money**: wages, a daily allowance, rent, and paid meals at cafes, pubs and shops.
-- **Dreams**: residents dream when they fall asleep.
-- **Çınarlı**: a small Turkish town (bakery, grocery, pharmacy, hardware store, restaurant, tea house,
-  school, dormitory, houses) with residents who have jobs, shifts and shop counters.
-- **Visitor mode**: from the "Kasabaya gir" panel you can talk to a resident, give money, order at a
-  counter and announce or cancel a town event.
-- **Diaries**: every resident writes one diary entry each night, readable on the page.
-- **Memory, hearsay and doubt**: residents recall what matters to the moment, know who told them what,
-  and believe it only as far as they trust the teller. See "Memory, hearsay and doubt" below.
-- **Experiment desk**: show something to chosen residents only and watch how the news travels.
-- **Weather and holidays**: each day has a season, a weather and sometimes a public holiday.
-- **Local model**: the residents can run on a local OpenAI-compatible model instead of Claude.
-- **Night skip**: when everyone is asleep, the simulation jumps ahead to just before the first wake-up.
+| In the eight-person town | What to watch |
+| --- | --- |
+| ![Hasan, the baker](environment/frontend_server/static_dirs/assets/characters/profile/Sam_Moore.png) **Hasan Yılmaz** | At Has Fırın, Hasan wants to teach his apprentice Yusuf the trade. His first goal counts their conversations. |
+| ![Nermin, the pharmacist](environment/frontend_server/static_dirs/assets/characters/profile/Maria_Lopez.png) **Nermin Şahin** | At Ak Eczane, Nermin wants to put money aside for customers who need help paying for medicine. |
+| ![Fatma, the restaurant owner](environment/frontend_server/static_dirs/assets/characters/profile/Jane_Moreno.png) **Fatma Arslan** | At Gül Lokanta, Fatma is saving to publish a cookbook of her mother's recipes. |
 
-Everything runs locally in Docker. Single user, no accounts.
+The [town file](reverie/towns/cinarli.json) defines the cast, jobs, shifts and goals. The interface and conversations are in Turkish.
 
-## Requirements
+## Try the scripted town
 
-- Docker with `docker compose`.
-- A Claude credential, put in `.env` (the bundled `claude` CLI reads it from the environment):
-  a token from `claude setup-token` as `CLAUDE_CODE_OAUTH_TOKEN`, or an `ANTHROPIC_API_KEY`.
-
-## Run
+You'll need Docker with the Compose plugin and Make. From the repository root, build the image and start the [scripted model](reverie/dev_fake_llm.py). It runs inside the container and needs no model credentials.
 
 ```bash
-cp .env.example .env      # then fill in your credential
+docker compose build
+make sahte SAHTE_NAME=claudeville-demo
+```
+
+1. Open [the local simulator](http://127.0.0.1:8790/simulator_home) in a fresh browser profile. Under **Ayarlar** (settings), check that the model is `fake/model` and leave voice and live integrations off. The browser can remember previous settings.
+2. Pick **8 kişi** under **Sakinler** and press **Başlat** (start). Select a resident on the map or in the bottom strip. **Durum** shows their activity, needs and current goal.
+3. Use **Hız** to change the playback speed or **Sonraki eyleme geç** to skip to the next action. Around noon the script sends residents to the tea house when they can go. Watch for conversation bubbles.
+4. Open [the camera tour](http://127.0.0.1:8790/simulator_home?tur=1) to cycle through residents and pan across the map. Press `V` for video mode.
+
+The script exercises the interface with prepared responses. Use a language model to explore how residents interpret new information. To finish, press **Durdur** in settings, then run `docker stop claudeville-demo`.
+
+> **Keep the simulator on localhost.** It has no sign-in. The web controls can spend money, change a town and access saved conversations. Docker mounts the checkout, so even a scripted run writes local state. Avoid sharing run folders or entering private information.
+
+## Give two people the same news
+
+In **Ziyaretçi → Olay**, choose **Yalnız seçtiklerim görsün**. Select Hasan and Nermin, enter the following sentence and press **Göster**.
+
+> Arasta'da yarın bir kitap pazarı kurulacak.
+
+Only those two see the notice about tomorrow's book market. Check the feed for the witnesses. Ask Fatma what she has heard, then look at **Günlük** after bedtime. She may never hear about the market. If a witness tells her, the memory has a source and a degree of belief. A sleepy witness sees a queued notice on waking.
+
+Repeat with **Herkese duyur** and no location to compare a town-wide announcement. The [experiment tests](reverie/backend_server/tests/test_deney.py) show exactly what enters each resident's memory.
+
+| On the map | What you can do |
+| --- | --- |
+| **Yaşam** | Follow someone, inspect **İlişkiler** (relationships) or read their diary. **Konuş → Telefon** sends a message from an unknown number. A resident at work may read it later. |
+| **Ziyaretçi** | Choose **Kasabaya gir**, click a destination or walk with the arrow keys. Get close enough for **Konuş** to show **Yanında**. **Duymaz** means the resident cannot hear you. |
+| **Sipariş** and **Para ver** | Start with a simulated 1,000 TL. Order food, a snack, a drink or goods at venue prices, or give a resident whole lira from their card. |
+| **İnşa** | Place an object or obstacle, move a resident and try **Geri al** to undo an edit. |
+
+<details>
+<summary>Town rules, memory and the end of the day</summary>
+
+- **Messages and events.** A spoken line can contain 200 characters and a resident can have two waiting. A private notice takes 3–200 characters and up to six named witnesses or everyone currently at a place. Public events can have a start time, a place and a kind such as danger, celebration or bad news. Up to two can be open. With a location, people there witness it and others hear about it later. **Olay iptal** cancels an event.
+- **Work and money.** Residents earn wages by attending shifts. At a staffed counter the owner receives the price of a purchase. The owner and staff on shift eat free. Daily income and rent also move balances. The school closes on public holidays. Shops depend on the owner's shift and presence.
+- **Needs and feelings.** Hunger, fatigue and bladder pressure can interrupt plans. [limbic](https://github.com/fistu4088/limbic) tracks feelings, mood, affection, trust and resentment. A missed shift, rain or a broken promise can change a relationship. A grudge can fade with time and friendly contact.
+- **Hearsay.** Recall depends on recency, importance and who is present. [Belief](reverie/backend_server/persona/belief.py) depends on trust and independent sources. A second-hand report carries less weight. Repeating a claim as a visitor can raise belief only up to 0.9. A name that doubles as an ordinary word can be misidentified.
+- **Health.** [The simulation](reverie/backend_server/persona/health.py) draws mild illnesses from the date, resident, season and exposure. Someone may stay home and recover over several days. Saying someone is ill changes what listeners believe, while the simulation controls the person's health.
+- **Goals.** [Progress](reverie/backend_server/persona/goals.py) comes from balances, conversations or off-shift time at a place. After seven days without progress a resident reconsiders. After fourteen they give up and can move on to their next goal. A smaller cast omits goals involving absent people.
+- **Night.** Residents dream, weigh up to three uncertain claims and write a [Turkish diary entry](reverie/backend_server/persona/diary.py). After three failed attempts the simulation stores a fallback line. The next day they remember yesterday's entry. The clock can skip ahead when everyone is asleep. The diary is also available through `/api/diary/?name=<resident>&limit=<n>`, newest first. An unknown name returns 404.
+- **Persistence.** The town saves every simulated hour, at the date change and on stop. A restart can resume the latest save, including visitor money and events. An open conversation ends. **Yeni kasaba** starts a separate town and keeps the previous folder.
+
+</details>
+
+## Run with a model
+
+Choose a provider before starting. [Compose](docker-compose.yml) reads an optional local `.env` file. Keep its values private. A new checkout defaults to Claude through the Claude Agent SDK (`claude-agent-sdk`).
+
+| Provider | Setup | Cost boundary |
+| --- | --- | --- |
+| Claude | Set `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` or supply `ANTHROPIC_API_KEY`. Choose `haiku`, `sonnet` or `opus` in settings. | **Başlat** enables model calls. Check the spending limit before starting. |
+| Local OpenAI-compatible server | Set `CLAUDEVILLE_LLM_PROVIDER=openai` and enter a reachable server address and installed model name. The server must support structured JSON replies. | Runs on your hardware. The Claude budget does not meter these requests. |
+| Remote OpenAI-compatible server | Add a profile under **Modeller** and assign it to residents. | The selected provider receives prompts and may charge for calls independently. |
+
+```bash
 docker compose build
 docker compose run --rm --service-ports claudeville
 ```
 
-Open http://localhost:8000/simulator_home.
+Open [the simulator on port 8000](http://127.0.0.1:8000/simulator_home). Check **Ayarlar** before **Başlat**. Çınarlı has 6, 8 or 16 residents. The original Smallville sets have 3 or 10. Use **Yeni kasaba** to start fresh after the scripted demo.
 
-In the start panel pick **Sakinler** (`6 kişi: Çınarlı` is the default, `16 kişi: tam kasaba, yavaş`;
-the two Smallville sets with 3 and 10 residents are marked `eski`), set **Harcama limiti ($)** and press **Başlat**.
-Opening the page costs nothing: no Claude call is made until you press Başlat.
-While it runs the panel shows **Harcanan** (spent) against the limit; **Limiti güncelle** raises it,
-and the button turns into **Durdur** to stop. The top bar has Oynat (play), Duraklat (pause),
-Sonraki eyleme geç (next action) and a Hız (speed) slider.
+Compose sets `CLAUDEVILLE_MODEL=sonnet` and `CLAUDEVILLE_BUDGET_USD=1`. For a Claude start, **Harcama limiti ($)** overrides the starting amount. The default maximum accepted by the panel is $20 (`CLAUDEVILLE_BUDGET_MAX_USD`). Use **Güncelle** to adjust the limit, **Durdur** to stop the run and **Duraklat** to pause playback.
 
-## Model and cost
+> **Mixed providers can exceed the displayed limit.** **Harcanan** adds Claude spending to estimated DeepSeek costs. The [budget checks](reverie/backend_server/persona/prompt_template/claude_structure.py) compare the two amounts separately against the limit. The [estimator](reverie/backend_server/persona/prompt_template/llm_openai.py) needs a recognized model and reported cache usage. Unpriced requests and ElevenLabs voice charges fall outside this measure. Check each provider's own usage controls.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `CLAUDEVILLE_MODEL` | `sonnet` (compose) | Model for all calls. `haiku` is the cheap choice. |
-| `CLAUDEVILLE_BUDGET_USD` | `1` (compose) | Spend limit at startup; the panel's limit replaces it. Calls stop when reached. |
-| `CLAUDEVILLE_BUDGET_MAX_USD` | `20` | Highest limit the panel accepts. |
-| `CLAUDEVILLE_SERVE` | `1` | `0` switches to the terminal CLI. |
+<details>
+<summary>Local setup with MLX-Serve on Apple Silicon</summary>
 
-The model settings (provider, Claude model, local server address, local model name, context,
-concurrency) can also be set from the ⚙ menu on the page. The variables above and in the local-model
-section are only the defaults; what the menu sends with Başlat replaces them for that run, and the
-choice is kept in the browser. Changing the provider or the Claude model needs the run stopped
-(Durdur first); the residents reopen their sessions from their saved memory on the next step.
+Install MLX-Serve on the host and download a model it can serve. `make yerel` starts or checks the host server on port 11234. Compose uses `http://host.docker.internal:11234/v1` to reach it from the container.
 
-Rough measurement, an estimate and not a guarantee: 3 residents for about 3 simulated hours on
-`haiku` cost about $1.1. 10 residents cost roughly 3-5 times that. Costs depend on the model and on
-how the day unfolds.
+Example settings for a machine with the Qwen model installed are below. The [Compose file](docker-compose.yml) also lists the default Gemma model.
 
-## Yerel model (MLX-Serve)
-
-Instead of Claude, the residents can run on a local OpenAI-compatible model through
-MLX-Serve on Apple Silicon (install `MLX-Serve.app` into `/Applications`
-and download the model once). The server runs on the host, not in Docker.
-
-1. `make yerel` starts MLX-Serve on `127.0.0.1:11234` if it is not up (log:
-   `~/.cache/claudeville/mlx-serve.log`) and waits up to 60 s.
-2. Put these in `.env` (the default provider is `claude`; see `.env.example`):
-   ```
-   CLAUDEVILLE_LLM_PROVIDER=openai
-   CLAUDEVILLE_LLM_BASE_URL=http://host.docker.internal:11234/v1
-   CLAUDEVILLE_LLM_MODEL=mlx-community/Huihui-gemma-4-12B-it-qat-q4_0-unquantized-abliterated-5bit-msq
-   CLAUDEVILLE_LLM_CTX=16384
-   CLAUDEVILLE_LLM_CONCURRENCY=4
-   ```
-3. `make llm-olc` probes the server (model present, context length, one structured warm-up call).
-   Expect a single call to take about 8 s on the measured machine (the faster `mlx-community/Qwen3.5-9B-4bit` takes about 1.5 s but its Turkish is weaker); much slower means the model is
-   swapping or the context is too large.
-
-On this path every call is stateless: a system message (rules, who the resident is, what they
-remember) plus the prompt, answered under a JSON schema; there is no session and no compaction.
-The spend limit applies to Claude only.
-
-**The clock follows the model.** A slow model never makes a resident act on a stale world: once a
-resident has waited `CLAUDEVILLE_THINK_LAG_STEPS` steps (default 12, two sim minutes) for an answer,
-the simulation holds its clock until an answer comes. The page slows the walk before that point, so it
-never freezes; the speed you choose is the most it plays, and the top bar shows the real speed while the
-model catches up (`5x → 1,8x · model bekleniyor`). With one call at a time, a visitor's line, a talk or
-something the owner did goes to the model before a waking resident, and that before routine decisions.
-
-**When the model is off.** Başlat checks the model first: if it is unreachable, too small for
-`CLAUDEVILLE_LLM_CTX` or cannot answer under a schema, nothing starts and the panel shows a Turkish
-message (HTTP 503). If it goes away during a run, five timeouts or connection failures in a row pause
-the run: the panel says the model is not answering, the clock stops, and the server probes the model
-(five tries, three seconds apart) at every batch. When it answers again the simulation continues from
-where it stopped. Nothing is lost: a failed call leaves the resident's action, the visitor's lines and
-their notes as they were.
-
-On Claude the same five failures in a row (a wrong key or a lost connection included) also pause the
-run, so simulated hours are not spent on failed calls. Rate-limit and overload answers (429, 529) are
-only load and do not count. The pause stops the run and the panel shows Başlat again; there is no free
-probe for Claude, so fix the key or the connection and press Başlat once.
-
-## Several models: profiles and a model per resident
-
-The settings menu (⚙) has a **Modeller** list. A profile is a name, a kind (`Claude` or `OpenAI
-uyumlu`), a model name and, for an OpenAI-compatible server, an address, a context size, a call
-limit and an optional **key variable name**. **Sakin modelleri** picks a profile per resident;
-`genel` (the default) is the plain settings above. Each resident's calls go to its own profile,
-so one town can mix Claude, a local model and a remote provider. The card of a resident shows its
-profile as a small label, `/status` lists the profiles and who uses them, and every line of
-`llm_calls.jsonl` names the profile. The spend limit applies to Claude profiles only. Remote
-profiles follow the same rules as the local one (JSON schema, one answer per call, no session);
-a bad key (401/403) or a server fault (5xx) five times in a row pauses the run, a rate limit
-(429) does not.
-
-**A profile only names its key.** The name (`key_env`) must end in `_API_KEY`, `_KEY` or `_TOKEN`;
-the server reads the value when it calls: first from the key store of the **/ayarlar** page
-(*Anahtarlar*), then from the container's environment variable of that name (put it in `.env` and
-pass it in `docker-compose.yml`; one line is there for `OPENCODE_API_KEY`). If neither has it Başlat
-answers with a Turkish message.
-
-**The key store is a local file** (`.secrets/keys.json`, mode 0600, git- and docker-ignored; set
-`CLAUDEVILLE_SECRETS_FILE` to move it). A value is typed into a password field, sent same-origin, and
-never comes back: the page shows only "kayıtlı" and the last 4 characters. If you share the machine,
-use environment variables instead.
-
-**OpenCode.** The **OpenCode şablonu** button fills a profile for the OpenCode gateway's OpenAI
-Chat Completions endpoint (`https://opencode.ai/inference/openai/v1`, key from your OpenCode
-console as `Authorization: Bearer`, key variable `OPENCODE_API_KEY`). Change the model name to
-any model your OpenCode account lists; add one profile per model.
-
-## Resident voices (ElevenLabs)
-
-The speaker button in the top bar (off by default) makes residents audible: their speech lines and
-their inner thoughts (the thought of the step, no extra model call) are read by ElevenLabs
-text-to-speech. Sound plays only when the map is zoomed in (1.5x or more) and the resident is near
-the middle of the view; it gets quieter with the distance and fades when you zoom out, and nothing
-is requested while a resident is out of earshot. An inner thought is quieter, muffled, with a faint echo.
-
-The browser never talks to ElevenLabs and never sends text: it asks `/api/voice/` for a line id the
-server registered when the step was built. Put `ELEVENLABS_API_KEY` in `.env` or enter it on
-**/ayarlar → Anahtarlar**. Limits: 20 000 characters per run (`CLAUDEVILLE_VOICE_BUDGET_CHARS` or the
-/ayarlar page; when it runs out the town goes back to text and the ⚙ menu says so), 300 characters
-per line, a disk cache per run (a second listen is free), two calls in flight, timeout and retries.
-Voices are picked from your account's list by gender and age (`reverie/towns/cinarli.json`); pick
-another per resident on /ayarlar. Model: `eleven_flash_v2_5` (`ELEVENLABS_MODEL` changes it).
-
-## Çınarlı
-
-The default town. Pick **6 kişi: Çınarlı** (fast, a good first run) or **16 kişi: tam kasaba, yavaş**
-in the start panel. The places are Has Fırın (bakery), Şen Bakkal (grocery), Ak Eczane (pharmacy),
-Öz Nalbur (hardware store), Gül Lokanta (restaurant), Çınaraltı Kıraathane (tea house), Arasta (the
-square), Çınarlı Okulu (school), Öğrenci Yurdu (dormitory) and the family houses. Every resident has a
-job, and a job is a list of shifts (a place, hours and weekdays): they are at that place during the shift
-and earn their wage by being there; some jobs have no shifts (a retired teacher). A venue with a counter
-(for example the bakery, the grocery and the tea house) belongs to its owner: what a guest eats or buys there is billed at the
-venue's price and goes to the owner, while the owner and the shift staff eat free. Every resident also
-pays rent and gets a daily income, so wallets move with the day.
-
-The town is saved every simulated hour, at the day change and on Durdur. After a container restart the
-town continues where it stopped (a conversation open at that moment ends there). To start over, tick
-**Yeni kasaba** before Başlat: the old town stays on disk in its own folder and a new one opens.
-
-## Visitor panel
-
-The **Kasabaya gir** panel talks to the town from outside the map. You carry a wallet of 1000 TL per run.
-
-- **Konuş**: write up to 200 characters to a resident (a resident can hold two unanswered lines).
-  The answer comes back in the feed within a few steps; a sleeping resident wakes up for it.
-- **Para ver**: give a whole number of TL to a resident; it leaves your wallet and goes into theirs.
-- **Sipariş**: order a meal, a snack, a drink or a purchase at a counter or table venue. You pay the
-  venue's price; at a counter it goes to the owner.
-- **Olay duyur** / **Olay iptal**: announce a town event (up to 200 characters, an optional place,
-  time and kind: tehlike, kutlama or kötü haber; at most two open at once). Without a place it is
-  an announcement: everyone hears it and the ones awake notice it within about ten simulated
-  minutes. With a place it spreads like word of mouth: those standing there see it, the others hear
-  it later, nearest first and "from" someone, and a kind gives a feeling (weaker when only heard).
-  Cancelling takes it back.
-
-- **Yalnız seçtiklerim görsün** (in the Olay tab, next to **Herkese duyur**): the experiment desk.
-  Write a thing, an event or a note (3 to 200 characters) and choose who sees it: up to six residents by
-  name, or everyone standing in one place at that moment. The chosen residents take it as something
-  they saw with their own eyes. Nobody else knows; if they hear it from a witness it reaches them as
-  hearsay. The panel tells you who will see it.
-
-Everything you do is listed in the feed, and your wallet and open events are restored after a restart.
-
-## Diaries
-
-Each night, when a resident goes to bed, they write one first-person Turkish diary entry (four to seven
-sentences) about their day. If the model fails, the call is repeated up to three times and then a plain
-fallback line is stored; the night is not skipped while an entry is owed. The next day the resident
-remembers yesterday's entry. Entries live in `<run>/personas/<name>/bootstrap_memory/diary.json`,
-the panel's **Günlük** section shows them, and `/api/diary/?name=<resident>&limit=<n>` returns them
-(newest first, `limit` optional, `404` for an unknown name).
-
-## Memory, hearsay and doubt
-
-These parts make a resident act less like a script. None of them adds a model call, apart from the
-one repeat when an answer breaks character (see "Staying a person"): each one is either plain code or
-an extra field in a call the resident already makes.
-
-- **Recall.** What comes to a resident's mind depends on how recent a memory is, how much it mattered
-  and whether it is about the people in front of them. A week-old memory still counts for about half.
-- **Who said it.** A thing a resident heard is stored with its teller and a belief between 0 and 1.
-  The belief starts from the trust the resident has in the teller, is lower when the teller only
-  passed it on, and rises when a second, independent person says the same. The code never decides
-  whether a claim is true. It labels the source and the belief; the model, playing the resident,
-  decides how to react.
-- **The visitor's word.** What you say in Konuş is hearsay too. Repeating it raises the belief a
-  little each time, but never past 0.9 on your word alone.
-- **Night weighing.** The diary call also carries up to three things the resident heard and is not
-  sure of. The resident weighs each against the day they lived (`doğru`, `yanlış` or `bilemiyorum`,
-  with a short reason) and may note up to two things the day taught them. The belief moves with the
-  verdict. These marked lines are stripped from the diary entry.
-- **Staying a person.** If a spoken line or a diary entry presents the resident as a model or an
-  assistant ("as an AI...", an assistant's refusal or offer of help), the answer is asked for once
-  more; if it breaks again the resident says nothing that step. The topic is not forbidden: a resident may say "Ben mi yapay zekayım? Kırk yıldır
-  bu fırındayım." You can try to talk a resident into believing they are a machine. That goes
-  through belief like any other claim.
-- **A voice each.** Every Çınarlı resident has a voice card: a few sample lines in their own way of talking.
-  `python reverie/robotik_olc.py <run>` reads a finished run's talks and prints how many lines sound
-  like a service assistant, echo the other speaker or repeat word for word.
-- **The day.** Season, weather and fixed-date public holidays come from the date alone, so the same
-  date gives the same day after a restart. Weather stays for two to four days.
-
-Known limits: a first name that is also a common word (Ramazan, Kadir) can be taken for a person in
-a heard sentence. How well a small local model keeps the night format has not been measured yet.
-
-## Illness
-
-Residents catch the odd cold, an upset stomach, a headache, a sore back (the old ones a flare-up of
-their aches). Code decides it, not the model: once a day each healthy resident draws against a risk
-that grows with winter, bad weather, age, exhaustion and hours spent in a room with someone who has a
-cold; the same run, resident and date always give the same draw. About one illness a week in a
-six-resident winter town, never serious, no death, no epidemic. A sick resident goes through
-*belirti, hasta, nekahet* (symptoms, ill, recovering) in whole days, tires faster, and on a
-home-bound ill day the day plan is told as a fact that work is out; the model still decides how to
-spend the day (a pharmacy is named only if the town's map has one). Whoever has the sick one in
-sight sees it first-hand ("Kendi gözünle gördün"); everyone else hears it as ordinary hearsay, and
-the one who sees is told the sick one's place is left without its owner. A visitor saying "X is ill"
-plants a belief only, it never makes X ill. The state is saved with the run; the resident card
-shows a small mark. No extra model calls (`persona/health.py`, `tests/test_health.py`).
-
-## Long-term goals
-
-Every Çınarlı resident has one or two goals that stretch over weeks (grow the shop, save for an exam
-fee, learn a trade, patch things up with someone). They are listed per resident in
-`reverie/towns/cinarli.json` (`goals`); the first is active, the next takes over when it is reached or
-given up. A goal is a short Turkish sentence plus a measurable condition: the money in the purse,
-conversations begun with a named person, or hours spent at a named place. Code measures the progress
-from state, never from words, and keeps it in the run folder, so it survives save and load. A smaller
-set (6 residents) keeps only goals about people who are in it; the old Smallville sets have none and
-behave as before.
-
-A goal adds no model call. One short line joins calls the resident already makes: the day plan and
-the night's diary always get it; a step gets it only when it matters (the person it is about is
-there, the resident is at the place, or money just moved), and then at most once every 12 simulated
-hours, so residents do not mention their goal in every conversation. The night line says if the day
-brought them closer, and the diary may carry hope or discouragement. A goal with no gain for 7 days is
-put to the resident at night ("still want it?"); after 14 days without gain it is given up and the
-next one takes over. The resident's card shows the active goal and its progress on one line.
-
-## Trying a real model
-
-The automated tests run the whole town against a scripted model. Only a real model shows whether the
-town is livable, so run this by hand once after changing the model, the prompts or the machine.
-
-1. `make yerel`, then `make llm-olc` (at least four of its five answers must be valid JSON).
-2. Set the `.env` lines above and start the app (`docker compose run --rm --service-ports claudeville`).
-3. Warm-up, no bar: pick `6 kişi: Çınarlı`, press Başlat and let a few simulated hours run. Look for
-   tracebacks in the console and for residents standing still.
-4. Measured run: tick **Yeni kasaba**, pick `16 kişi: tam kasaba, yavaş`, press Başlat and run at least
-   one full simulated day, so every resident goes to bed. While it runs, talk to one resident, give
-   money to another and order at a counter. Then stop the container and start it again.
-5. The run passes when all of these hold:
-   - at most 20 wall-clock minutes per simulated daytime hour (16 residents, concurrency 4);
-   - unusable answers at most 10 % of the calls (a step answered without a usable action, or a row
-     with `ok: false` in `<run>/llm_calls.jsonl`);
-   - no timeouts (`llm_calls.jsonl` has no row with `error: timeout`);
-   - your line gets a Turkish answer within three steps;
-   - the money you gave and the order you placed show in the feed;
-   - no traceback in the console;
-   - after the restart the town continues at the same step and time;
-   - every resident has exactly one diary entry for the night.
-
-If a bar is missed, `<run>/llm_calls.jsonl` has one line per call (resident, kind, milliseconds, ok,
-error, tokens; never the prompt or the answer) to see which resident or kind slowed it down.
-
-## CLI mode
-
-`CLAUDEVILLE_SERVE=0 docker compose run --rm --service-ports claudeville` starts the terminal menu
-instead of the web start gate. Type `run N` to simulate N steps.
-
-## Replay (no Claude)
-
-`make replay` plays back a recorded run through the same UI without calling Claude, at
-http://127.0.0.1:8765/simulator_home (stop with `docker rm -f <project>-replay`, where `<project>` is the checkout directory name).
-It needs a recorded run in `environment/frontend_server/storage/runs`; see the `REPLAY_*` variables in the `Makefile`.
-`make sahte` runs a live town on a scripted fake model inside the container (`reverie/dev_fake_llm.py`, no Claude or network) at http://127.0.0.1:8790/simulator_home (stop with `docker rm -f <project>-sahte`).
-
-## Development
-
-```bash
-make test   # unit tests (in Docker)
-make olc    # quick check: syntax + ruff on changed files
-make qa     # full gate: syntax, ruff, tests
+```dotenv
+CLAUDEVILLE_LLM_PROVIDER=openai
+CLAUDEVILLE_LLM_BASE_URL=http://host.docker.internal:11234/v1
+CLAUDEVILLE_LLM_MODEL=mlx-community/Qwen3.5-9B-4bit
+CLAUDEVILLE_LLM_CTX=16384
+CLAUDEVILLE_LLM_CONCURRENCY=4
 ```
 
-## Security
+`make llm-olc` makes five real requests to the configured server. The [probe](reverie/llm_olc.py) requires at least four valid JSON replies. Check the model name and context size if startup fails. The OpenAI-compatible path sends the resident's instructions and relevant memories with each request.
 
-The web UI binds to `127.0.0.1` only (`docker-compose.yml`). It has no authentication and spends
-your Claude budget, so do not expose it to the internet.
+The clock waits for a delayed decision after `CLAUDEVILLE_THINK_LAG_STEPS` (default 12). The map may slow down and show **model bekleniyor**. Five consecutive qualifying failures pause the run. Rate limits and overload responses (429 and 529) do not count. The local backend probes for recovery. On Claude, fix the connection or credentials and press **Başlat** again.
 
-## Attribution
+</details>
 
-Tiles and characters come from the "Cute RPG World" pack by PixyMoon. Its license requires
-attribution to the author (PixyMoon) and the pack name.
+<details>
+<summary>Mix models, enable voices or connect a stream</summary>
 
-## License
+**Models.** Under **Modeller**, add a named profile with a provider and model. **Sakin modelleri** assigns a profile to each resident. `genel` uses the shared configuration. The **OpenCode şablonu** preset fills the OpenCode endpoint (`https://opencode.ai/inference/openai/v1`). Stop before switching providers. The browser stores choices, and `/api/status/` reports active profiles.
 
-Apache-2.0, see [LICENSE](LICENSE). Based on Generative Agents by Joon Sung Park et al. (Stanford);
-please cite the original paper if you use this for research. Emotions use limbic (MIT).
+For a remote profile, enter the environment variable **name** in `key_env`, for example `OPENCODE_API_KEY`. It must end in `_API_KEY`, `_KEY` or `_TOKEN`. The server checks the local key store under **Tüm ayarlar → Anahtarlar** before the container environment. The key store is a file on disk. Prefer environment variables on a shared machine. Keep voice and streaming credentials separate.
 
----
+**Voices.** Sound starts off. Enabling it sends speech and thoughts to ElevenLabs, billed separately. Supply `ELEVENLABS_API_KEY` and select voices at [`/ayarlar`](http://127.0.0.1:8000/ayarlar). Zoom to at least 1.5× and center a resident to listen. The [voice service](reverie/backend_server/voice.py) caches audio per run. Defaults are `eleven_flash_v2_5` (`ELEVENLABS_MODEL`) and 20,000 characters per run (`CLAUDEVILLE_VOICE_BUDGET_CHARS`). A spoken line is limited to 300 characters and a thought to 200. When the allowance runs out the town continues in text.
+
+**Streams.** **Canlı yayın** contains optional YouTube, Twitch, Kick and TikTok settings. The [event bridge](reverie/backend_server/bagis.py) maps supported events and chat votes to town actions. Keep these integrations off for a local demo. The camera tour works independently.
+
+</details>
+
+## Replay and development
+
+- **Replay.** `make replay` needs an existing recording under `environment/frontend_server/storage/runs/`. Set `REPLAY_RUN` to its directory name and `REPLAY_START` to an available movement step. The [Makefile](Makefile) defaults to step 1170 and loops on [port 8765](http://127.0.0.1:8765/simulator_home). Stop the container named in the command output with `docker stop`. Replay reads recorded movement without calling Claude.
+- **CLI.** `CLAUDEVILLE_SERVE=0 docker compose run --rm --service-ports claudeville` opens the terminal menu. `run N` advances N steps using the configured provider. This bypasses the web start button and can incur charges.
+- **Checks.** `make olc` checks Python syntax and lints changed Python files. `make test` runs the unit tests. `make qa` checks syntax, runs Ruff and executes the suite in Docker.
+
+<details>
+<summary>Evaluate a real model after changing the prompts or hardware</summary>
+
+Start with six residents and check for stuck characters or tracebacks. For a longer trial choose a new 16-person town with concurrency four. Run through a full simulated day and night, speak to one resident, give another money, place an order, stop and restart.
+
+The project's evaluation targets are at most 20 wall-clock minutes per daytime hour, at most 10% unusable replies and no timeouts. Look for a Turkish reply within three steps, both transactions in the feed, one diary per resident and the saved step and time after restart. Treat these as acceptance criteria for your own run.
+
+Inspect `llm_calls.jsonl` in the run directory for timing, profile, errors and token counts. [`python reverie/robotik_olc.py <run_dir>`](reverie/robotik_olc.py) counts repeated lines, echoes and assistant-like phrasing. The scripted demo cannot establish model quality.
+
+</details>
 
 ## Türkçe
 
-Claudeville, Claude ile yaşayan Türkçe konuşan kasaba sakinlerini simüle eder. Stanford'un
-Generative Agents projesinin (AlexHarn/claudeville üzerinden) fork'udur. Sakinlerin duyguları ve
-ilişkileri (limbic), ihtiyaçları (açlık, yorgunluk, tuvalet), parası, rüyaları vardır; ziyaretçi
-olarak onlara mesaj yazabilirsin; herkes uyuyunca gece atlanır.
+Claudeville'de Çınarlı sakinlerini işte ve evde takip edebilir, biriyle konuşabilir veya bir haberin kasabada nasıl yayıldığını gözlemleyebilirsin. Her sakinin ihtiyaçları, ilişkileri, cüzdanı ve uzun vadeli hedefleri var. Örneğin fırıncı Hasan'ın ilk hedefi çırağı Yusuf'a işi öğretmek. İlerlemeyi Yusuf'la yaptığı konuşmaların sayısı belirliyor.
 
-Bu fork'un eklediği büyük parçalar: Çınarlı kasabası (6 ya da 16 sakin; fırın, bakkal, eczane, nalbur,
-lokanta, kıraathane, okul, yurt; meslekler, vardiyalar ve tezgâhlar; dükkânlar sahibinin vardiyasında ve
-yerindeyken açıktır (sahibi hastaysa kapalı), resmî tatilde okul kapanır ama esnaf açık kalır, yağmurda ve karda gezinti önerilmez), "Kasabaya gir" paneli (konuş, para
-ver, sipariş ver, olay duyur ya da iptal et; her koşuda 1000 TL cüzdan), her gece her sakinin yazdığı
-günlük (panelde "Günlük" bölümü, `/api/diary/`) ve Claude yerine yerel model (`make yerel`, `make llm-olc`,
-`.env` içinde `CLAUDEVILLE_LLM_PROVIDER=openai`). Sakinler duyduklarını kimden duyduklarıyla birlikte
-hatırlar ve anlatana güvendikleri kadar inanır; gece günlük yazarken emin olmadıkları söylentileri
-o gün yaşadıklarına göre tartar. Ziyaretçinin sözü de söylentidir: tekrar etmek inancı biraz artırır
-ama tek başına tam inandırmaz. Olay sekmesindeki **Yalnız seçtiklerim görsün** ile bir şeyi yalnız
-seçtiğin sakinlere (ya da bir mekândakilere) gösterebilirsin; onlar kendi gözleriyle görmüş sayılır,
-diğerleri ancak onlardan duyar. Yeri olan bir olayı oradakiler görür, diğerleri uzaklığa göre gecikmeyle ve "X'ten duydun" diye öğrenir; olay türü (tehlike, kutlama, kötü haber) bir duygu verir. Konuşmada her söz bir tavırla (kabul, ertele, hayır, şaka, soğuk) gelir; kırgın olunan kişiye sıcak kabul seyrektir ve cevap sakinin ses kartından çok uzunsa bir kez kısaltması istenir (`reverie/robotik_olc.py` bunları sayar). Gün akışı tohumludur: akşam ve öğle yeri, plansız boşluk ve pazar ayrı akar. Sakin kendini model ya da asistan olarak sunarsa o cevap reddedilir;
-"yapay zeka" konusunu konuşmak serbesttir. Sakinler ara sıra hafifçe hastalanır (üşütme, mide, baş ya da bel ağrısı); hastalığı kod başlatır ve ilerletir, gören kendi gözüyle görmüş sayılır, diğerleri söylenti olarak duyar. Her sakinin haftalara yayılan 1-2 hedefi vardır (para biriktirmek, bir kişiyle görüşmek, bir yerde
-vakit geçirmek; `reverie/towns/cinarli.json`); ilerlemeyi kod ölçer, hedef yalnız ilgili olduğunda
-bağlama girer ve kartta tek satırda görünür. Bozuk cevapta tek bir tekrar dışında bunların hiçbiri ek model çağrısı yapmaz. Yerel model kapalıysa Başlat reddedilir; koşu
-ortasında kapanırsa simülasyon duraklar, model dönünce kaldığı yerden sürer. Konteyner yeniden
-başlayınca kasaba kaldığı yerden devam eder; sıfırdan başlamak için Başlat'tan önce **Yeni kasaba**'yı
-işaretle. Gerçek modeli denemek için yukarıdaki "Trying a real model" adımlarını izle: önce 6 sakinle
-çıtasız ısınma, sonra 16 sakinle ölçülü koşu.
+### Model anahtarı olmadan başla
 
-Model ayarları (sağlayıcı, Claude modeli, yerel sunucu adresi ve model adı, bağlam, eşzamanlı çağrı) sayfadaki
-⚙ menüsünden de yapılır; `.env` değerleri varsayılandır, seçim tarayıcıda saklanır.
-
-Kurulum: Docker gerekir. `cp .env.example .env`, içine `claude setup-token` çıktısını
-(`CLAUDE_CODE_OAUTH_TOKEN`) ya da `ANTHROPIC_API_KEY` yaz, sonra:
+Docker Compose ve Make ile depo kökünde aşağıdaki komutları çalıştır.
 
 ```bash
 docker compose build
-docker compose run --rm --service-ports claudeville
+make sahte SAHTE_NAME=claudeville-demo
 ```
 
-http://localhost:8000/simulator_home adresini aç; Sakinler (6, 16, eski 3 ve 10) ve Harcama limitini seçip
-**Başlat**'a bas. Sayfayı açmak kredi harcamaz, Başlat'tan sonra harcar. Maliyet tahminidir:
-3 sakin, yaklaşık 3 simülasyon saati, `haiku` ile ~1,1 $; 10 sakin kabaca 3-5 katı.
-Yalnız localhost'a bağlanır, kimlik doğrulama yoktur; internete açma.
+[Kasabayı aç](http://127.0.0.1:8790/simulator_home). Temiz bir tarayıcı profilinde, **Ayarlar** menüsünde `fake/model` seçili olsun. Ses ve yayın bağlantılarını kapalı tut. **Sakinler** listesinden varsayılan sekiz kişilik Çınarlı'yı seçip **Başlat**'a bas. Hazır yanıtlarla çalışan bu sürümde öğle saatlerinde kıraathaneyi izle.
+
+- **Yaşam** bölümünde bir sakine tıkla. **Durum**, **İlişkiler** ve **Günlük** sekmelerini incele. [Kamera turu](http://127.0.0.1:8790/simulator_home?tur=1) sırayla herkesin yanına gider. `V` ile video moduna geçebilirsin.
+- **Ziyaretçi → Kasabaya gir** ile haritada yürü. Yakındayken konuşabilir, uzaktayken **Telefon** ile mesaj atabilirsin. Her yeni koşuda cüzdanında 1.000 sanal TL olur. Sipariş verebilir veya bir sakine para verebilirsin.
+- **Ziyaretçi → Olay → Yalnız seçtiklerim görsün** ile Hasan ve Nermin'e “Arasta'da yarın bir kitap pazarı kurulacak.” mesajını göster. Dil modeliyle çalışırken Fatma'ya haberi duyup duymadığını sor. Habere ne kadar inandığı, kimden duyduğuna bağlı. Gece günlük yazarken şüpheli haberleri yeniden değerlendirir.
+- **İnşa** ile eşya veya engel koyabilir, bir sakini taşıyabilir ve son düzenlemeni geri alabilirsin.
+
+**Duraklat** oynatmayı duraklatır. Koşuyu bitirmek için **Durdur**'a basıp `docker stop claudeville-demo` çalıştır. Kasaba her simülasyon saatinde, gün değişiminde ve durdurulduğunda kaydedilir. **Yeni kasaba** önceki kaydı korur.
+
+### Gerçek model ve harcama
+
+[Model kurulumunda](#run-with-a-model) anlatılan sağlayıcıyı seç. Claude için `CLAUDE_CODE_OAUTH_TOKEN` veya `ANTHROPIC_API_KEY` gerekir. Yerel bir sunucu için `CLAUDEVILLE_LLM_PROVIDER=openai` ayarla. Apple Silicon üzerinde MLX-Serve ile `make yerel` sunucuyu başlatır, `make llm-olc` beş gerçek istekle yanıt biçimini ölçer.
+
+İmajı oluşturduktan sonra `docker compose run --rm --service-ports claudeville` komutuyla [asıl arayüzü aç](http://127.0.0.1:8000/simulator_home). Çınarlı için 6, 8 veya 16 kişiyi, eski Smallville için 3 veya 10 kişiyi seçebilirsin. Önce sağlayıcıyı, sakinlerin model profillerini ve harcama limitini kontrol et. **Başlat** ile ücretli çağrılar başlayabilir.
+
+**Harcama limiti** varsayılan olarak 1 ABD dolarıdır. **Harcanan** alanı Claude harcaması ile hesaplanabilen DeepSeek maliyetini toplar. Uygulama bu iki tutarı sınırla ayrı ayrı karşılaştırır. Birden çok sağlayıcı kullandığında toplam harcama limiti aşabilir. Fiyatı hesaplanamayan çağrıları ve ElevenLabs ücretlerini ayrıca takip et.
+
+Uygulamada oturum açma koruması yoktur. Yalnız kendi bilgisayarında kullan ve internete açma.
+
+## Credits and license
+
+Claudeville is a fork of [AlexHarn/claudeville](https://github.com/AlexHarn/claudeville), based on Stanford's [Generative Agents](https://github.com/joonspk-research/generative_agents) by Joon Sung Park and colleagues. Please cite the original paper if you use this project for research.
+
+- **Code** is licensed under [Apache-2.0](LICENSE).
+- **Tiles and characters** come from **Cute RPG World** by **PixyMoon**. The asset license requires crediting the author and pack.
+- **Emotions and relationships** use [limbic](https://github.com/fistu4088/limbic) (MIT).
